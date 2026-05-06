@@ -25,9 +25,9 @@ def marker_inflow(x):
 
 # Simulation parameters
 n = 32
-k = 3
+k = 0  # Polynomial degree should be 0 for DG with forward Euler
 t_end = 10.0
-num_time_steps = 32
+num_time_steps = 1000
 
 # Velocity field components
 w_x = 1.0
@@ -73,14 +73,14 @@ inflow_bcs = {(boundary_id["Gamma_inflow"], lambda x: np.ones_like(x[0]))}
 # Specify weak form of the problem
 lmbda = ufl.conditional(ufl.gt(dot(w, n), 0), 1, 0)
 
-a = inner(u / delta_t, v) * dx - \
-    inner(w * u, grad(v)) * dx + \
-    inner(2 * avg(lmbda * w * u), jump(v, n)) * dS + \
-    inner(lmbda * dot(w, n) * u, v) * ds
+a = inner(u / delta_t, v) * dx
 
 # Linear form (RHS)
 f = fem.Constant(msh, PETSc.ScalarType(1.0))
-L = inner(f + u_n / delta_t, v) * dx
+L = inner(f + u_n / delta_t, v) * dx + \
+    inner(w * u_n, grad(v)) * dx - \
+    inner(2 * avg(lmbda * w * u_n), jump(v, n)) * dS - \
+    inner(lmbda * dot(w, n) * u_n, v) * ds
 
 # Apply BCs
 for bc in inflow_bcs:
@@ -102,7 +102,13 @@ ksp.setType("preonly")
 ksp.getPC().setType("lu")
 ksp.getPC().setFactorSolverType("superlu_dist")
 
-u_file = io.VTXWriter(msh.comm, "u.bp", [u_n])
+# Interpolate into visualisation space as VTX doesn't support piecewise constants
+k_vis = k if k > 0 else 1
+V_vis = fem.functionspace(msh, ("Discontinuous Lagrange", k_vis))
+u_n_vis = fem.Function(V_vis)
+u_n_vis.interpolate(u_n)
+
+u_file = io.VTXWriter(msh.comm, "u.bp", [u_n_vis])
 
 # Time stepping loop
 t = 0.0
@@ -118,6 +124,7 @@ for n in range(num_time_steps):
     ksp.solve(b, u_n.x.petsc_vec)
     u_n.x.scatter_forward()
 
+    u_n_vis.interpolate(u_n)
     u_file.write(t)
 
 u_file.close()
