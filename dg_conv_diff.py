@@ -137,7 +137,7 @@ L = fem.form(L)
 
 A = assemble_matrix(a)
 A.assemble()
-b = create_vector(L)
+b = create_vector(V)
 
 # Create solver
 ksp = PETSc.KSP().create(msh.comm)
@@ -146,7 +146,7 @@ ksp.setType("preonly")
 ksp.getPC().setType("lu")
 ksp.getPC().setFactorSolverType("superlu_dist")
 
-u_file = io.VTXWriter(msh.comm, "u.bp", [u_n._cpp_object], engine="BP4")
+u_file = io.VTXWriter(msh.comm, "u.bp", [u_n])
 
 # Time stepping loop
 t = 0.0
